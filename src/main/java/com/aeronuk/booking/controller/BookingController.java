@@ -6,6 +6,7 @@ import com.aeronuk.booking.dto.GenerateCodeResponse;
 import com.aeronuk.booking.service.BookingCodeGenerator;
 import com.aeronuk.booking.service.BookingService;
 import jakarta.validation.Valid;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -31,7 +32,13 @@ public class BookingController {
     public ResponseEntity<BookingResponse> createBooking(
             @RequestHeader("X-Idempotency-Key") String bookingCode,
             @Valid @RequestBody BookingRequest request) {
-        BookingResponse response = bookingService.createBooking(bookingCode, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        try {
+            BookingResponse response = bookingService.createBooking(bookingCode, request);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (DataIntegrityViolationException e) {
+            return bookingService.findByCode(bookingCode)
+                .map(ResponseEntity::ok)
+                .orElseThrow(() -> new IllegalStateException("Duplicate key but booking not found", e));
+        }
     }
 }

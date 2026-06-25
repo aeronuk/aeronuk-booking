@@ -1,17 +1,21 @@
 package com.aeronuk.booking.domain;
 
 import jakarta.persistence.*;
+import org.springframework.data.domain.Persistable;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
 @Entity
 @Table(name = "booking")
-public class Booking {
+public class Booking implements Persistable<String> {
 
     @Id
     @Column(name = "booking_code", length = 8)
     private String bookingCode;
+
+    @Transient
+    private boolean isNew = false;
 
     @Column(name = "flight_id", nullable = false, columnDefinition = "uuid")
     private UUID flightId;
@@ -43,7 +47,19 @@ public class Booking {
         this.price = price;
         this.passenger = passenger;
         this.createdAt = OffsetDateTime.now(ZoneOffset.UTC);
+        this.isNew = true;
     }
+
+    @PostLoad
+    private void markNotNew() {
+        this.isNew = false;
+    }
+
+    @Override
+    public String getId() { return bookingCode; }
+
+    @Override
+    public boolean isNew() { return isNew; }
 
     public String getBookingCode() { return bookingCode; }
     public UUID getFlightId() { return flightId; }

@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class BookingControllerTest extends AbstractIntegrationTest {
 
@@ -77,5 +78,65 @@ class BookingControllerTest extends AbstractIntegrationTest {
 
         verify(rabbitTemplate, times(1))
             .convertAndSend(eq("aeronuk.bookings"), eq("booking.created"), any(BookingCreatedEvent.class));
+    }
+
+    @Test
+    void duplicateIdempotencyKeyReturns200WithExistingBooking() {
+        var request = new BookingRequest(
+            "019748c2-1234-7abc-8def-000000000001",
+            "12A",
+            new BigDecimal("299.99"),
+            "USD",
+            new PassengerRequest("John", "Doe", "john@example.com", null)
+        );
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Idempotency-Key", "IDEMCODE");
+        headers.set("Content-Type", "application/json");
+
+        // First call — 201
+        var first = restTemplate.exchange("/api/bookings", HttpMethod.POST,
+            new HttpEntity<>(request, headers), BookingResponse.class);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        // Second call with same key — 200, same booking
+        var second = restTemplate.exchange("/api/bookings", HttpMethod.POST,
+            new HttpEntity<>(request, headers), BookingResponse.class);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(second.getBody().bookingCode()).isEqualTo("IDEMCODE");
+
+        // Event published only once
+        verify(rabbitTemplate, times(1))
+            .convertAndSend(eq("aeronuk.bookings"), eq("booking.created"), any(BookingCreatedEvent.class));
+    }
+
+    @Test
+    void missingIdempotencyHeaderReturns400() {
+        var request = new BookingRequest(
+            "019748c2-1234-7abc-8def-000000000001", "12A",
+            new BigDecimal("299.99"), "USD",
+            new PassengerRequest("John", "Doe", "john@example.com", null)
+        );
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("Content-Type", "application/json");
+
+        var response = restTemplate.exchange("/api/bookings", HttpMethod.POST,
+            new HttpEntity<>(request, headers), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void missingRequiredFieldsReturns400() {
+        var request = new BookingRequest(
+            "", // blank flightId — fails @NotBlank
+            "12A", new BigDecimal("299.99"), "USD",
+            new PassengerRequest("John", "Doe", "john@example.com", null)
+        );
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Idempotency-Key", "ERRCODE1");
+        headers.set("Content-Type", "application/json");
+
+        var response = restTemplate.exchange("/api/bookings", HttpMethod.POST,
+            new HttpEntity<>(request, headers), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 }
