@@ -18,8 +18,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
-import org.springframework.dao.DataIntegrityViolationException;
-
 class BookingControllerTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -120,8 +118,9 @@ class BookingControllerTest extends AbstractIntegrationTest {
         headers.set("Content-Type", "application/json");
 
         var response = restTemplate.exchange("/api/bookings", HttpMethod.POST,
-            new HttpEntity<>(request, headers), String.class);
+            new HttpEntity<>(request, headers), java.util.Map.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).containsEntry("error", "X-Idempotency-Key header is required");
     }
 
     @Test

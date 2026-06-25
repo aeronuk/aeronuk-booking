@@ -51,6 +51,7 @@ public class Booking implements Persistable<String> {
     }
 
     @PostLoad
+    @PostPersist
     private void markNotNew() {
         this.isNew = false;
     }
