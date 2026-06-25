@@ -31,6 +31,8 @@
 - `src/main/java/com/aeronuk/booking/controller/BookingController.java`
 - `src/main/java/com/aeronuk/booking/domain/Booking.java`
 - `src/main/java/com/aeronuk/booking/domain/BookingStatus.java`
+- `src/main/java/com/aeronuk/booking/domain/Money.java`
+- `src/main/java/com/aeronuk/booking/domain/Passenger.java`
 - `src/main/java/com/aeronuk/booking/dto/BookingRequest.java`
 - `src/main/java/com/aeronuk/booking/dto/BookingResponse.java`
 - `src/main/java/com/aeronuk/booking/dto/GenerateCodeResponse.java`
@@ -379,6 +381,8 @@ git commit -m "feat: Spring Boot scaffolding with health endpoint and Flyway mig
 
 **Files:**
 - Create: `src/main/java/com/aeronuk/booking/domain/BookingStatus.java`
+- Create: `src/main/java/com/aeronuk/booking/domain/Money.java`
+- Create: `src/main/java/com/aeronuk/booking/domain/Passenger.java`
 - Create: `src/main/java/com/aeronuk/booking/domain/Booking.java`
 - Create: `src/main/java/com/aeronuk/booking/repository/BookingRepository.java`
 - Create: `src/main/java/com/aeronuk/booking/service/BookingCodeGenerator.java`
@@ -389,7 +393,10 @@ git commit -m "feat: Spring Boot scaffolding with health endpoint and Flyway mig
 
 **Interfaces:**
 - Produces: `BookingStatus` enum with values `PENDING`, `CONFIRMED`, `PAYMENT_FAILED` (used by Tasks 3, 6)
-- Produces: `Booking(String bookingCode, UUID flightId, String seatNumber, BigDecimal totalAmount, String currency, String passengerFirstName, String passengerLastName, String passengerEmail, String passengerPhone)` constructor (used by Task 3)
+- Produces: `Money(BigDecimal amount, String currency)` — `@Embeddable` VO; getters `getAmount()`, `getCurrency()` (used by Tasks 3, 6)
+- Produces: `Passenger(String firstName, String lastName, String email, String phone)` — `@Embeddable` VO; getters `getFirstName()`, `getLastName()`, `getEmail()`, `getPhone()` (used by Tasks 3, 5, 6)
+- Produces: `Booking(String bookingCode, UUID flightId, String seatNumber, Money price, Passenger passenger)` constructor (used by Tasks 3, 5, 6)
+- Produces: `booking.getPrice(): Money`, `booking.getPassenger(): Passenger` accessors (used by Tasks 3, 5)
 - Produces: `BookingRepository extends JpaRepository<Booking, String>` (used by Tasks 3–6)
 - Produces: `BookingCodeGenerator.generate(): String` — 8-char code (used by Task 3)
 - Produces: `GET /api/bookings/generate-code` → `{"bookingCode":"AX3KF7AB"}` (used by client)
@@ -404,13 +411,85 @@ public enum BookingStatus {
 }
 ```
 
-- [ ] **Step 2: Create `Booking.java`**
+- [ ] **Step 2: Create `Money.java`**
+
+JPA `@Embeddable` value object. Column names are declared here so no `@AttributeOverrides` are needed on the embedding side.
+
+```java
+package com.aeronuk.booking.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+import java.math.BigDecimal;
+
+@Embeddable
+public class Money {
+
+    @Column(name = "total_amount", precision = 10, scale = 2, nullable = false)
+    private BigDecimal amount;
+
+    @Column(name = "currency", length = 3, nullable = false)
+    private String currency;
+
+    protected Money() {}
+
+    public Money(BigDecimal amount, String currency) {
+        this.amount = amount;
+        this.currency = currency;
+    }
+
+    public BigDecimal getAmount() { return amount; }
+    public String getCurrency() { return currency; }
+}
+```
+
+- [ ] **Step 3: Create `Passenger.java`**
+
+```java
+package com.aeronuk.booking.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+
+@Embeddable
+public class Passenger {
+
+    @Column(name = "passenger_first_name", nullable = false)
+    private String firstName;
+
+    @Column(name = "passenger_last_name", nullable = false)
+    private String lastName;
+
+    @Column(name = "passenger_email", nullable = false)
+    private String email;
+
+    @Column(name = "passenger_phone")
+    private String phone;
+
+    protected Passenger() {}
+
+    public Passenger(String firstName, String lastName, String email, String phone) {
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.email = email;
+        this.phone = phone;
+    }
+
+    public String getFirstName() { return firstName; }
+    public String getLastName() { return lastName; }
+    public String getEmail() { return email; }
+    public String getPhone() { return phone; }
+}
+```
+
+- [ ] **Step 4: Create `Booking.java`**
+
+Constructor now takes 5 parameters instead of 9 — `Money` and `Passenger` cluster the related fields. The DB schema is unchanged; column names live in the embeddable classes.
 
 ```java
 package com.aeronuk.booking.domain;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -433,23 +512,11 @@ public class Booking {
     @Column(name = "status", length = 20, nullable = false)
     private BookingStatus status;
 
-    @Column(name = "total_amount", precision = 10, scale = 2, nullable = false)
-    private BigDecimal totalAmount;
+    @Embedded
+    private Money price;
 
-    @Column(name = "currency", length = 3, nullable = false)
-    private String currency;
-
-    @Column(name = "passenger_first_name", nullable = false)
-    private String passengerFirstName;
-
-    @Column(name = "passenger_last_name", nullable = false)
-    private String passengerLastName;
-
-    @Column(name = "passenger_email", nullable = false)
-    private String passengerEmail;
-
-    @Column(name = "passenger_phone")
-    private String passengerPhone;
+    @Embedded
+    private Passenger passenger;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -457,19 +524,13 @@ public class Booking {
     protected Booking() {}
 
     public Booking(String bookingCode, UUID flightId, String seatNumber,
-                   BigDecimal totalAmount, String currency,
-                   String passengerFirstName, String passengerLastName,
-                   String passengerEmail, String passengerPhone) {
+                   Money price, Passenger passenger) {
         this.bookingCode = bookingCode;
         this.flightId = flightId;
         this.seatNumber = seatNumber;
         this.status = BookingStatus.PENDING;
-        this.totalAmount = totalAmount;
-        this.currency = currency;
-        this.passengerFirstName = passengerFirstName;
-        this.passengerLastName = passengerLastName;
-        this.passengerEmail = passengerEmail;
-        this.passengerPhone = passengerPhone;
+        this.price = price;
+        this.passenger = passenger;
         this.createdAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
@@ -477,19 +538,15 @@ public class Booking {
     public UUID getFlightId() { return flightId; }
     public String getSeatNumber() { return seatNumber; }
     public BookingStatus getStatus() { return status; }
-    public BigDecimal getTotalAmount() { return totalAmount; }
-    public String getCurrency() { return currency; }
-    public String getPassengerFirstName() { return passengerFirstName; }
-    public String getPassengerLastName() { return passengerLastName; }
-    public String getPassengerEmail() { return passengerEmail; }
-    public String getPassengerPhone() { return passengerPhone; }
+    public Money getPrice() { return price; }
+    public Passenger getPassenger() { return passenger; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
 
     public void setStatus(BookingStatus status) { this.status = status; }
 }
 ```
 
-- [ ] **Step 3: Create `BookingRepository.java`**
+- [ ] **Step 5: Create `BookingRepository.java`**
 
 ```java
 package com.aeronuk.booking.repository;
@@ -500,7 +557,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface BookingRepository extends JpaRepository<Booking, String> {}
 ```
 
-- [ ] **Step 4: Create `BookingCodeGenerator.java`**
+- [ ] **Step 6: Create `BookingCodeGenerator.java`**
 
 ```java
 package com.aeronuk.booking.service;
@@ -525,7 +582,7 @@ public class BookingCodeGenerator {
 }
 ```
 
-- [ ] **Step 5: Create `GenerateCodeResponse.java`**
+- [ ] **Step 7: Create `GenerateCodeResponse.java`**
 
 ```java
 package com.aeronuk.booking.dto;
@@ -533,7 +590,7 @@ package com.aeronuk.booking.dto;
 public record GenerateCodeResponse(String bookingCode) {}
 ```
 
-- [ ] **Step 6: Create `BookingController.java`** (generate-code endpoint only; POST and GET will be added in Tasks 3 and 5)
+- [ ] **Step 8: Create `BookingController.java`** (generate-code endpoint only; POST and GET will be added in Tasks 3 and 5)
 
 ```java
 package com.aeronuk.booking.controller;
@@ -561,7 +618,7 @@ public class BookingController {
 }
 ```
 
-- [ ] **Step 7: Write failing unit tests for `BookingCodeGenerator`**
+- [ ] **Step 9: Write failing unit tests for `BookingCodeGenerator`**
 
 Create `src/test/java/com/aeronuk/booking/BookingCodeGeneratorTest.java`:
 
@@ -608,7 +665,7 @@ class BookingCodeGeneratorTest {
 }
 ```
 
-- [ ] **Step 8: Run unit tests to verify they fail**
+- [ ] **Step 10: Run unit tests to verify they fail**
 
 ```bash
 mvn test -Dtest=BookingCodeGeneratorTest -q 2>&1 | tail -10
@@ -616,7 +673,7 @@ mvn test -Dtest=BookingCodeGeneratorTest -q 2>&1 | tail -10
 
 Expected: FAIL — `BookingCodeGenerator` class not found (if running before Step 4) or all pass if you ran steps in order. If the generator is already created, expect PASS.
 
-- [ ] **Step 9: Add generate-code endpoint test to `BookingControllerTest.java`**
+- [ ] **Step 11: Add generate-code endpoint test to `BookingControllerTest.java`**
 
 Add this test to the existing `BookingControllerTest` class (after the `healthReturnsOk` test):
 
@@ -637,7 +694,7 @@ Add import at top of `BookingControllerTest.java`:
 import com.aeronuk.booking.dto.GenerateCodeResponse;
 ```
 
-- [ ] **Step 10: Run all tests**
+- [ ] **Step 12: Run all tests**
 
 ```bash
 mvn test -Dtest="BookingCodeGeneratorTest,BookingControllerTest" 2>&1 | tail -20
@@ -647,11 +704,13 @@ Expected: `Tests run: 4, Failures: 0, Errors: 0` (3 unit + 1 controller test + e
 
 Actually expected: `Tests run: 5, Failures: 0, Errors: 0`.
 
-- [ ] **Step 11: Commit**
+- [ ] **Step 13: Commit**
 
 ```bash
 git add \
   src/main/java/com/aeronuk/booking/domain/BookingStatus.java \
+  src/main/java/com/aeronuk/booking/domain/Money.java \
+  src/main/java/com/aeronuk/booking/domain/Passenger.java \
   src/main/java/com/aeronuk/booking/domain/Booking.java \
   src/main/java/com/aeronuk/booking/repository/BookingRepository.java \
   src/main/java/com/aeronuk/booking/service/BookingCodeGenerator.java \
@@ -680,7 +739,8 @@ git commit -m "feat: booking entity, repository, code generator and generate-cod
 - Modify: `src/test/java/com/aeronuk/booking/BookingControllerTest.java` (add POST happy-path test)
 
 **Interfaces:**
-- Consumes: `Booking(bookingCode, flightId, seatNumber, totalAmount, currency, firstName, lastName, email, phone)` constructor from Task 2
+- Consumes: `Booking(String bookingCode, UUID flightId, String seatNumber, Money price, Passenger passenger)` constructor from Task 2
+- Consumes: `Money(BigDecimal amount, String currency)` and `Passenger(String firstName, String lastName, String email, String phone)` from Task 2
 - Consumes: `BookingRepository extends JpaRepository<Booking, String>` from Task 2
 - Consumes: `BookingCodeGenerator` (not used in this task — code comes from the client via header)
 - Produces: `BookingService.createBooking(String bookingCode, BookingRequest request): BookingResponse` (used by Task 4)
@@ -843,8 +903,8 @@ public class BookingEventPublisher {
             booking.getBookingCode(),
             booking.getFlightId().toString(),
             booking.getSeatNumber(),
-            booking.getTotalAmount(),
-            booking.getCurrency(),
+            booking.getPrice().getAmount(),
+            booking.getPrice().getCurrency(),
             OffsetDateTime.now(ZoneOffset.UTC).toString()
         );
         rabbitTemplate.convertAndSend(EXCHANGE, ROUTING_KEY, event);
@@ -858,6 +918,8 @@ public class BookingEventPublisher {
 package com.aeronuk.booking.service;
 
 import com.aeronuk.booking.domain.Booking;
+import com.aeronuk.booking.domain.Money;
+import com.aeronuk.booking.domain.Passenger;
 import com.aeronuk.booking.dto.BookingRequest;
 import com.aeronuk.booking.dto.BookingResponse;
 import com.aeronuk.booking.dto.PassengerResponse;
@@ -885,12 +947,13 @@ public class BookingService {
             bookingCode,
             UUID.fromString(request.flightId()),
             request.seatNumber(),
-            request.totalAmount(),
-            request.currency(),
-            request.passenger().firstName(),
-            request.passenger().lastName(),
-            request.passenger().email(),
-            request.passenger().phone()
+            new Money(request.totalAmount(), request.currency()),
+            new Passenger(
+                request.passenger().firstName(),
+                request.passenger().lastName(),
+                request.passenger().email(),
+                request.passenger().phone()
+            )
         );
         booking = bookingRepository.save(booking);
         publisher.publishBookingCreated(booking);
@@ -907,13 +970,13 @@ public class BookingService {
             booking.getFlightId().toString(),
             booking.getSeatNumber(),
             booking.getStatus().name(),
-            booking.getTotalAmount(),
-            booking.getCurrency(),
+            booking.getPrice().getAmount(),
+            booking.getPrice().getCurrency(),
             new PassengerResponse(
-                booking.getPassengerFirstName(),
-                booking.getPassengerLastName(),
-                booking.getPassengerEmail(),
-                booking.getPassengerPhone()
+                booking.getPassenger().getFirstName(),
+                booking.getPassenger().getLastName(),
+                booking.getPassenger().getEmail(),
+                booking.getPassenger().getPhone()
             ),
             booking.getCreatedAt().toString()
         );
@@ -1288,7 +1351,7 @@ import com.aeronuk.booking.exception.BookingNotFoundException;
 
 public BookingResponse findByCodeAndLastName(String bookingCode, String lastName) {
     return bookingRepository.findById(bookingCode)
-        .filter(b -> b.getPassengerLastName().equalsIgnoreCase(lastName))
+        .filter(b -> b.getPassenger().getLastName().equalsIgnoreCase(lastName))
         .map(this::toResponse)
         .orElseThrow(BookingNotFoundException::new);
 }
@@ -1322,8 +1385,9 @@ void getBookingByCodeAndLastNameReturns200() {
     bookingRepository.save(new com.aeronuk.booking.domain.Booking(
         "GETTEST1",
         java.util.UUID.fromString("019748c2-1234-7abc-8def-000000000001"),
-        "12A", new BigDecimal("299.99"), "USD",
-        "Jane", "Smith", "jane@example.com", null
+        "12A",
+        new com.aeronuk.booking.domain.Money(new BigDecimal("299.99"), "USD"),
+        new com.aeronuk.booking.domain.Passenger("Jane", "Smith", "jane@example.com", null)
     ));
 
     var response = restTemplate.getForEntity(
@@ -1340,8 +1404,9 @@ void getBookingWrongLastNameReturns404() {
     bookingRepository.save(new com.aeronuk.booking.domain.Booking(
         "GETTEST2",
         java.util.UUID.fromString("019748c2-1234-7abc-8def-000000000001"),
-        "12A", new BigDecimal("299.99"), "USD",
-        "Jane", "Smith", "jane@example.com", null
+        "12A",
+        new com.aeronuk.booking.domain.Money(new BigDecimal("299.99"), "USD"),
+        new com.aeronuk.booking.domain.Passenger("Jane", "Smith", "jane@example.com", null)
     ));
 
     var response = restTemplate.getForEntity(
@@ -1477,6 +1542,8 @@ package com.aeronuk.booking;
 
 import com.aeronuk.booking.domain.Booking;
 import com.aeronuk.booking.domain.BookingStatus;
+import com.aeronuk.booking.domain.Money;
+import com.aeronuk.booking.domain.Passenger;
 import com.aeronuk.booking.messaging.PaymentEventConsumer;
 import com.aeronuk.booking.messaging.PaymentProcessedEvent;
 import com.aeronuk.booking.repository.BookingRepository;
@@ -1504,8 +1571,9 @@ class PaymentEventConsumerTest extends AbstractIntegrationTest {
         return bookingRepository.save(new Booking(
             code,
             UUID.fromString("019748c2-1234-7abc-8def-000000000001"),
-            "12A", new BigDecimal("299.99"), "USD",
-            "John", "Doe", "john@example.com", null
+            "12A",
+            new Money(new BigDecimal("299.99"), "USD"),
+            new Passenger("John", "Doe", "john@example.com", null)
         ));
     }
 
@@ -1920,6 +1988,8 @@ git commit -m "feat: add booking.payment-processed queue, update booking event c
 |-----------------|------|
 | Spring Boot 3.5 / Java 21 / Maven | Task 1 |
 | Flyway migration, `ddl-auto: validate` | Task 1 |
+| `Money` + `Passenger` value objects (`@Embeddable`) | Task 2 |
+| `Booking` 5-param constructor using VOs | Task 2 |
 | `BookingCodeGenerator` 8-char from unambiguous alphabet | Task 2 |
 | `booking_code` as PK | Task 2 |
 | `GET /api/bookings/generate-code` | Task 2 |
