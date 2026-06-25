@@ -1,0 +1,20 @@
+### Maven ###
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+### Spring Boot ###
+*.jar
+!.mvn/**
+
+### IDE ###
+.idea/
+*.iml
+.vscode/
+*.class
+
+### Environment ###
+.env
+.DS_Store
+
+### Worktrees ###
+/.worktrees/
