@@ -3,6 +3,9 @@ package com.aeronuk.booking.messaging;
 import com.aeronuk.booking.domain.Booking;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -21,14 +24,24 @@ public class BookingEventPublisher {
 
     public void publishBookingCreated(Booking booking) {
         BookingCreatedEvent event = new BookingCreatedEvent(
-            UUID.randomUUID().toString(),
-            booking.getBookingCode(),
-            booking.getFlightId().toString(),
-            booking.getSeatNumber(),
-            booking.getPrice().getAmount(),
-            booking.getPrice().getCurrency(),
-            OffsetDateTime.now(ZoneOffset.UTC).toString()
+                UUID.randomUUID().toString(),
+                booking.getBookingCode(),
+                booking.getFlightId().toString(),
+                booking.getSeatNumber(),
+                booking.getPrice().getAmount(),
+                booking.getPrice().getCurrency(),
+                OffsetDateTime.now(ZoneOffset.UTC).toString()
         );
-        rabbitTemplate.convertAndSend(EXCHANGE, ROUTING_KEY, event);
+
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    rabbitTemplate.convertAndSend(EXCHANGE, ROUTING_KEY, event);
+                }
+            });
+        } else {
+            rabbitTemplate.convertAndSend(EXCHANGE, ROUTING_KEY, event);
+        }
     }
 }
