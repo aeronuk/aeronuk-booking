@@ -41,4 +41,11 @@ public class BookingController {
                 .orElseThrow(() -> new IllegalStateException("Duplicate key but booking not found", e));
         }
     }
+
+    @GetMapping("/{code}")
+    public BookingResponse getBooking(
+            @PathVariable String code,
+            @RequestParam String lastName) {
+        return bookingService.findByCodeAndLastName(code, lastName);
+    }
 }

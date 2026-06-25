@@ -6,6 +6,7 @@ import com.aeronuk.booking.domain.Passenger;
 import com.aeronuk.booking.dto.BookingRequest;
 import com.aeronuk.booking.dto.BookingResponse;
 import com.aeronuk.booking.dto.PassengerResponse;
+import com.aeronuk.booking.exception.BookingNotFoundException;
 import com.aeronuk.booking.messaging.BookingEventPublisher;
 import com.aeronuk.booking.repository.BookingRepository;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,13 @@ public class BookingService {
 
     public Optional<BookingResponse> findByCode(String bookingCode) {
         return bookingRepository.findById(bookingCode).map(this::toResponse);
+    }
+
+    public BookingResponse findByCodeAndLastName(String bookingCode, String lastName) {
+        return bookingRepository.findById(bookingCode)
+            .filter(b -> b.getPassenger().getLastName().equalsIgnoreCase(lastName))
+            .map(this::toResponse)
+            .orElseThrow(BookingNotFoundException::new);
     }
 
     public BookingResponse toResponse(Booking booking) {

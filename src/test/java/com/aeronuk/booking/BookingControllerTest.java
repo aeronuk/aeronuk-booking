@@ -138,4 +138,59 @@ class BookingControllerTest extends AbstractIntegrationTest {
             new HttpEntity<>(request, headers), String.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
+
+    @Test
+    void getBookingByCodeAndLastNameReturns200() {
+        // Arrange: save a booking directly
+        bookingRepository.save(new com.aeronuk.booking.domain.Booking(
+            "GETTEST1",
+            java.util.UUID.fromString("019748c2-1234-7abc-8def-000000000001"),
+            "12A",
+            new com.aeronuk.booking.domain.Money(new BigDecimal("299.99"), "USD"),
+            new com.aeronuk.booking.domain.Passenger("Jane", "Smith", "jane@example.com", null)
+        ));
+
+        var response = restTemplate.getForEntity(
+            "/api/bookings/GETTEST1?lastName=Smith",
+            BookingResponse.class
+        );
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().bookingCode()).isEqualTo("GETTEST1");
+        assertThat(response.getBody().passenger().lastName()).isEqualTo("Smith");
+    }
+
+    @Test
+    void getBookingWrongLastNameReturns404() {
+        bookingRepository.save(new com.aeronuk.booking.domain.Booking(
+            "GETTEST2",
+            java.util.UUID.fromString("019748c2-1234-7abc-8def-000000000001"),
+            "12A",
+            new com.aeronuk.booking.domain.Money(new BigDecimal("299.99"), "USD"),
+            new com.aeronuk.booking.domain.Passenger("Jane", "Smith", "jane@example.com", null)
+        ));
+
+        var response = restTemplate.getForEntity(
+            "/api/bookings/GETTEST2?lastName=Wrong",
+            String.class
+        );
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void getBookingUnknownCodeReturns404() {
+        var response = restTemplate.getForEntity(
+            "/api/bookings/UNKNOWN1?lastName=Doe",
+            String.class
+        );
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void getBookingMissingLastNameParamReturns400() {
+        var response = restTemplate.getForEntity(
+            "/api/bookings/ANYCODE1",
+            String.class
+        );
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
 }
