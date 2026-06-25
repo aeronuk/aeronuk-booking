@@ -1,11 +1,33 @@
 package com.aeronuk.booking;
 
+import com.aeronuk.booking.dto.BookingRequest;
+import com.aeronuk.booking.dto.BookingResponse;
 import com.aeronuk.booking.dto.GenerateCodeResponse;
+import com.aeronuk.booking.dto.PassengerRequest;
+import com.aeronuk.booking.messaging.BookingCreatedEvent;
+import com.aeronuk.booking.repository.BookingRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import java.math.BigDecimal;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 
 class BookingControllerTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private BookingRepository bookingRepository;
+
+    @BeforeEach
+    void cleanUp() {
+        bookingRepository.deleteAll();
+    }
 
     @Test
     void healthReturnsOk() {
@@ -22,5 +44,38 @@ class BookingControllerTest extends AbstractIntegrationTest {
         assertThat(response.getBody().bookingCode()).hasSize(8);
         assertThat(response.getBody().bookingCode())
             .matches("[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}");
+    }
+
+    @Test
+    void createBookingReturns201AndPersists() {
+        var request = new BookingRequest(
+            "019748c2-1234-7abc-8def-000000000001",
+            "12A",
+            new BigDecimal("299.99"),
+            "USD",
+            new PassengerRequest("John", "Doe", "john@example.com", "+1-555-0100")
+        );
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Idempotency-Key", "TESTCODE");
+        headers.set("Content-Type", "application/json");
+
+        var response = restTemplate.exchange(
+            "/api/bookings",
+            HttpMethod.POST,
+            new HttpEntity<>(request, headers),
+            BookingResponse.class
+        );
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().bookingCode()).isEqualTo("TESTCODE");
+        assertThat(response.getBody().status()).isEqualTo("PENDING");
+        assertThat(response.getBody().passenger().lastName()).isEqualTo("Doe");
+
+        assertThat(bookingRepository.findById("TESTCODE")).isPresent();
+
+        verify(rabbitTemplate, times(1))
+            .convertAndSend(eq("aeronuk.bookings"), eq("booking.created"), any(BookingCreatedEvent.class));
     }
 }
