@@ -1,10 +1,12 @@
-FROM eclipse-temurin:21-jdk-alpine
-
+FROM maven:3.9-eclipse-temurin-21-alpine AS build
 WORKDIR /app
-COPY src/Main.java ./src/Main.java
+COPY pom.xml .
+RUN mvn --no-transfer-progress dependency:go-offline
+COPY src ./src
+RUN mvn --no-transfer-progress package -DskipTests
 
-RUN javac -d /app/out /app/src/Main.java
-
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+COPY --from=build /app/target/*.jar app.jar
 EXPOSE 8080
-
-CMD ["java", "-cp", "/app/out", "Main"]
+ENTRYPOINT ["java", "-jar", "app.jar"]

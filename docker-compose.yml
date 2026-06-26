@@ -6,9 +6,18 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      - booking-db
+      booking-db:
+        condition: service_healthy
     environment:
-      DATABASE_URL: jdbc:postgresql://booking-db:5432/booking
+      DB_HOST: booking-db
+      DB_PORT: 5432
+      DB_NAME: booking
+      DB_USER: aeronuk
+      DB_PASSWORD: aeronuk
+      RABBITMQ_HOST: ${RABBITMQ_HOST:-aeronuk-rabbitmq}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      RABBITMQ_USER: ${RABBITMQ_USER:-aeronuk}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-aeronuk}
     networks:
       - aeronuk-network
 
@@ -21,6 +30,11 @@ services:
       POSTGRES_PASSWORD: aeronuk
     volumes:
       - booking_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aeronuk -d booking"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - aeronuk-network
 
