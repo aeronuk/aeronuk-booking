@@ -10,12 +10,81 @@ Java 21 · Spring Boot 3.5 · PostgreSQL 16 · Flyway · Spring AMQP · Maven
 
 ## Endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/api/bookings/generate-code` | Get a booking code (PNR) to use as idempotency key |
-| `POST` | `/api/bookings` | Create a booking (`X-Idempotency-Key` header required) |
-| `GET` | `/api/bookings/{code}?lastName=` | Look up a booking by PNR + passenger last name |
-| `GET` | `/health` | Health check |
+### `GET /api/bookings/generate-code`
+
+Generates and returns a unique 8-character booking code (PNR). Stateless — nothing is persisted. The client uses this code as the `X-Idempotency-Key` header on the subsequent `POST /api/bookings`.
+
+```bash
+curl http://localhost:8080/api/bookings/generate-code
+```
+
+```json
+{ "bookingCode": "AX3KF7AB" }
+```
+
+### `POST /api/bookings`
+
+Creates a booking. Requires the `X-Idempotency-Key` header set to a code obtained from `generate-code`. On a duplicate key (retry), returns the existing booking with `200` — no duplicate event is published.
+
+```bash
+curl -X POST http://localhost:8080/api/bookings \
+  -H "Content-Type: application/json" \
+  -H "X-Idempotency-Key: AX3KF7AB" \
+  -d '{
+    "flightId": "019748c2-1234-7abc-8def-000000000001",
+    "seatNumber": "12A",
+    "totalAmount": "299.99",
+    "currency": "USD",
+    "passenger": {
+      "firstName": "John",
+      "lastName": "Doe",
+      "email": "john@example.com",
+      "phone": "+1-555-0100"
+    }
+  }'
+```
+
+Returns `201 Created` (first call) or `200 OK` (duplicate key — same body):
+
+```json
+{
+  "bookingCode": "AX3KF7AB",
+  "flightId": "019748c2-1234-7abc-8def-000000000001",
+  "seatNumber": "12A",
+  "status": "PENDING",
+  "totalAmount": 299.99,
+  "currency": "USD",
+  "passenger": {
+    "firstName": "John",
+    "lastName": "Doe",
+    "email": "john@example.com",
+    "phone": "+1-555-0100"
+  },
+  "createdAt": "2026-06-25T21:00:00Z"
+}
+```
+
+Returns `400` if `X-Idempotency-Key` is missing or a required field is blank.
+
+### `GET /api/bookings/{code}?lastName=`
+
+Looks up a booking by PNR + passenger last name — the standard airline retrieval pattern. Returns `404` if the code doesn't exist or if the last name doesn't match (no information leak about which check failed). Returns `400` if `lastName` is omitted.
+
+```bash
+curl "http://localhost:8080/api/bookings/AX3KF7AB?lastName=Doe"
+```
+
+Returns `200 OK` with the same body shape as `POST`, reflecting the current `status` (`PENDING`, `CONFIRMED`, or `PAYMENT_FAILED`). Returns `404` with `{"error": "Booking not found"}` on mismatch.
+
+### `GET /health`
+
+```bash
+curl http://localhost:8080/health
+```
+
+```json
+{ "status": "ok" }
+```
 
 ## Running with Docker
 
