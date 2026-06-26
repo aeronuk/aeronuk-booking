@@ -10,6 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/bookings")
@@ -32,6 +33,9 @@ public class BookingController {
     public ResponseEntity<BookingResponse> createBooking(
             @RequestHeader("X-Idempotency-Key") String bookingCode,
             @Valid @RequestBody BookingRequest request) {
+        if (bookingCode.length() > 8) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "X-Idempotency-Key must be at most 8 characters");
+        }
         try {
             BookingResponse response = bookingService.createBooking(bookingCode, request);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);

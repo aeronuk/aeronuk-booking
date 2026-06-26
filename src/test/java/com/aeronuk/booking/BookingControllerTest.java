@@ -14,6 +14,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import java.math.BigDecimal;
+import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.verify;
@@ -191,6 +192,36 @@ class BookingControllerTest extends AbstractIntegrationTest {
             "/api/bookings/ANYCODE1",
             String.class
         );
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    private HttpEntity<BookingRequest> createRequestWithKey(BookingRequest request, String key) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Idempotency-Key", key);
+        headers.set("Content-Type", "application/json");
+        return new HttpEntity<>(request, headers);
+    }
+
+    @Test
+    void seatNumberTooLongReturns400() {
+        var request = new BookingRequest("019748c2-1234-7abc-8def-000000000001", "12ABC",
+                new BigDecimal("299.99"), "USD",
+                new PassengerRequest("John", "Doe", "john@example.com", "+1-555-0100"));
+        var response = restTemplate.exchange(
+                "/api/bookings", HttpMethod.POST, createRequestWithKey(request, "TESTCODE"),
+                Map.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void idempotencyKeyTooLongReturns400() {
+        var request = new BookingRequest("019748c2-1234-7abc-8def-000000000001", "12A",
+                new BigDecimal("299.99"), "USD",
+                new PassengerRequest("John", "Doe", "john@example.com", "+1-555-0100"));
+        var response = restTemplate.exchange(
+                "/api/bookings", HttpMethod.POST,
+                createRequestWithKey(request, "WAYTOOLONGKEY"),
+                Map.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 }

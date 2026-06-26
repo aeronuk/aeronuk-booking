@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 
 public record BookingRequest(
     @NotBlank String flightId,
-    @NotBlank String seatNumber,
+    @NotBlank @Size(max = 4) String seatNumber,
     @NotNull @Positive BigDecimal totalAmount,
     @NotBlank @Size(min = 3, max = 3) String currency,
     @NotNull @Valid PassengerRequest passenger
